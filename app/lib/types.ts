@@ -29,6 +29,9 @@ export type FacilityAdminView = {
   sport: "Badminton" | "Cricket" | "Football";
   ground: string;
   rate: string;
+  openingTime: string;
+  closingTime: string;
+  slotMinutes: number;
   status: "active" | "maintenance" | "inactive";
 };
 

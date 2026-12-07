@@ -14,6 +14,9 @@ export default function FacilitiesPage() {
   const [sport, setSport] = useState("Badminton");
   const [ground, setGround] = useState("Independent");
   const [rate, setRate] = useState("");
+  const [openingTime, setOpeningTime] = useState("06:00");
+  const [closingTime, setClosingTime] = useState("20:00");
+  const [slotMinutes, setSlotMinutes] = useState(60);
   const [message, setMessage] = useState("");
   const [isPending, startTransition] = useTransition();
 
@@ -27,14 +30,14 @@ export default function FacilitiesPage() {
   function addFacility(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     startTransition(async () => {
-      const result = await saveFacility({ id:editingId, name, sport, ground, rate });
+      const result = await saveFacility({ id:editingId, name, sport, ground, rate, openingTime, closingTime, slotMinutes });
       setMessage(result.message);
-      if (result.ok) { setEditingId(undefined); setName(""); setSport("Badminton"); setGround("Independent"); setRate(""); const data = await loadFacilities(); setFacilities(data.facilities); }
+      if (result.ok) { setEditingId(undefined); setName(""); setSport("Badminton"); setGround("Independent"); setRate(""); setOpeningTime("06:00"); setClosingTime("20:00"); setSlotMinutes(60); const data = await loadFacilities(); setFacilities(data.facilities); }
     });
   }
 
   function editFacility(facility: FacilityAdminView) {
-    setEditingId(facility.id); setName(facility.name); setSport(facility.sport); setGround(facility.ground); setRate(facility.rate.replace(/,/g, "")); setMessage("");
+    setEditingId(facility.id); setName(facility.name); setSport(facility.sport); setGround(facility.ground); setRate(facility.rate.replace(/,/g, "")); setOpeningTime(facility.openingTime); setClosingTime(facility.closingTime); setSlotMinutes(facility.slotMinutes); setMessage("");
   }
 
   function removeFacility(id: number) {
@@ -63,6 +66,9 @@ export default function FacilitiesPage() {
           <select value={sport} onChange={(event) => setSport(event.target.value)} aria-label="Sport"><option>Badminton</option><option>Cricket</option><option>Football</option></select>
           <select value={ground} onChange={(event) => setGround(event.target.value)} aria-label="Ground type"><option>Independent</option><option>Shared turf</option></select>
           <input value={rate} onChange={(event) => setRate(event.target.value)} placeholder="Rate per hour" aria-label="Rate per hour" required />
+          <input type="time" value={openingTime} onChange={(event) => setOpeningTime(event.target.value)} aria-label="Opening time" title="Opening time" required />
+          <input type="time" value={closingTime} onChange={(event) => setClosingTime(event.target.value)} aria-label="Closing time" title="Closing time" required />
+          <select value={slotMinutes} onChange={(event) => setSlotMinutes(Number(event.target.value))} aria-label="Slot length"><option value={30}>30 min slots</option><option value={60}>60 min slots</option><option value={90}>90 min slots</option><option value={120}>120 min slots</option></select>
           <button className={styles.primaryButton} type="submit" disabled={isPending}>{editingId ? "Save changes" : "Add facility"}</button>
         </form>
 
@@ -70,7 +76,7 @@ export default function FacilitiesPage() {
 
         <div className={styles.tableWrap}>
           <table className={styles.facilityTable}>
-            <thead><tr><th>Facility</th><th>Sport</th><th>Ground</th><th>Rate (LKR)</th><th><span className={styles.srOnly}>Actions</span></th></tr></thead>
+            <thead><tr><th>Facility</th><th>Sport</th><th>Ground</th><th>Rate (LKR)</th><th>Schedule</th><th><span className={styles.srOnly}>Actions</span></th></tr></thead>
             <tbody>
               {facilities.map((facility) => (
                 <tr key={facility.id}>
@@ -78,6 +84,7 @@ export default function FacilitiesPage() {
                   <td>{facility.sport}</td>
                   <td>{facility.ground}</td>
                   <td>{facility.rate}</td>
+                  <td>{facility.openingTime}–{facility.closingTime} · {facility.slotMinutes} min</td>
                   <td><div className={styles.rowActions}><button className={styles.editButton} type="button" onClick={() => editFacility(facility)}>Edit</button><button className={styles.deleteButton} type="button" disabled={isPending} onClick={() => removeFacility(facility.id)}>Delete</button></div></td>
                 </tr>
               ))}

@@ -102,18 +102,29 @@ export async function reviewBooking(bookingId: number, decision: "confirmed" | "
 
 const slugify = (value:string) => value.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
 
-export async function saveFacility(input: { id?:number; name:string; sport:string; ground:string; rate:string }): Promise<ActionState> {
+export async function saveFacility(input: { id?:number; name:string; sport:string; ground:string; rate:string; openingTime:string; closingTime:string; slotMinutes:number }): Promise<ActionState> {
   const admin = await requireAdmin();
   const name = input.name.trim(); const ground = input.ground.trim(); const rate = Number(input.rate.replace(/,/g, ""));
   if (!name || !ground || !["Badminton", "Cricket", "Football"].includes(input.sport) || !Number.isFinite(rate) || rate <= 0) return { ok:false, message:"Enter a valid name, sport, ground type and hourly rate." };
+  const toMinutes = (value:string) => { const [hour, minute] = value.split(":").map(Number); return hour * 60 + minute; };
+  if (!/^\d{2}:\d{2}$/.test(input.openingTime) || !/^\d{2}:\d{2}$/.test(input.closingTime) || !Number.isInteger(input.slotMinutes) || ![30, 60, 90, 120].includes(input.slotMinutes)) return { ok:false, message:"Enter valid opening and closing times and a slot length." };
+  const opening = toMinutes(input.openingTime); const closing = toMinutes(input.closingTime);
+  if (opening >= closing || closing > 24 * 60 || (closing - opening) < input.slotMinutes) return { ok:false, message:"Closing time must be after opening time and fit at least one slot." };
   if (input.id) {
-    await db.execute("UPDATE facilities SET name = ?, sport = ?, ground_type = ?, hourly_rate = ? WHERE id = ?", [name, input.sport, ground, rate, input.id]);
+    const [existing] = await db.query<(RowDataPacket & { opening_time:string; closing_time:string; slot_minutes:number })[]>("SELECT TIME_FORMAT(opening_time, '%H:%i') opening_time, TIME_FORMAT(closing_time, '%H:%i') closing_time, slot_minutes FROM facilities WHERE id = ?", [input.id]);
+    const current = existing[0];
+    const scheduleChanged = current && (current.opening_time !== input.openingTime || current.closing_time !== input.closingTime || current.slot_minutes !== input.slotMinutes);
+    if (scheduleChanged) {
+      const [future] = await db.query<(RowDataPacket & { count:number })[]>("SELECT COUNT(*) count FROM booking_slots WHERE facility_id = ? AND booking_date >= CURDATE()", [input.id]);
+      if (future[0].count > 0) return { ok:false, message:"This facility has upcoming reservations. Cancel or move them before changing its schedule hours." };
+    }
+    await db.execute("UPDATE facilities SET name = ?, sport = ?, ground_type = ?, hourly_rate = ?, opening_time = ?, closing_time = ?, slot_minutes = ? WHERE id = ?", [name, input.sport, ground, rate, input.openingTime, input.closingTime, input.slotMinutes, input.id]);
     await db.execute("INSERT INTO audit_logs (admin_id, action, entity_type, entity_id) VALUES (?, 'facility.updated', 'facility', ?)", [admin.id, String(input.id)]);
   } else {
-    const [result] = await db.execute<ResultSetHeader>("INSERT INTO facilities (slug, name, sport, ground_type, hourly_rate, sort_order) VALUES (?, ?, ?, ?, ?, (SELECT COALESCE(MAX(f.sort_order), 0) + 10 FROM facilities f))", [`${slugify(name)}-${Date.now().toString(36)}`, name, input.sport, ground, rate]);
+    const [result] = await db.execute<ResultSetHeader>("INSERT INTO facilities (slug, name, sport, ground_type, hourly_rate, opening_time, closing_time, slot_minutes, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(f.sort_order), 0) + 10 FROM facilities f))", [`${slugify(name)}-${Date.now().toString(36)}`, name, input.sport, ground, rate, input.openingTime, input.closingTime, input.slotMinutes]);
     await db.execute("INSERT INTO audit_logs (admin_id, action, entity_type, entity_id) VALUES (?, 'facility.created', 'facility', ?)", [admin.id, String(result.insertId)]);
   }
-  revalidatePath("/"); revalidatePath("/admin"); revalidatePath("/admin/facilities");
+  revalidatePath("/"); revalidatePath("/admin"); revalidatePath("/admin/facilities"); revalidatePath("/admin/schedule");
   return { ok:true, message:input.id ? "Facility updated." : "Facility added." };
 }
 

@@ -84,10 +84,10 @@ export async function getDashboardStats() {
 }
 
 export async function getAdminFacilities(): Promise<FacilityAdminView[]> {
-  const [rows] = await db.query<(RowDataPacket & { id:number; name:string; sport:FacilityAdminView["sport"]; ground_type:string; hourly_rate:number; status:FacilityAdminView["status"] })[]>(
-    `SELECT id, name, sport, ground_type, hourly_rate, status FROM facilities ORDER BY sort_order, name`,
+  const [rows] = await db.query<(RowDataPacket & { id:number; name:string; sport:FacilityAdminView["sport"]; ground_type:string; hourly_rate:number; opening_time:string; closing_time:string; slot_minutes:number; status:FacilityAdminView["status"] })[]>(
+    `SELECT id, name, sport, ground_type, hourly_rate, TIME_FORMAT(opening_time, '%H:%i') opening_time, TIME_FORMAT(closing_time, '%H:%i') closing_time, slot_minutes, status FROM facilities ORDER BY sort_order, name`,
   );
-  return rows.map((row) => ({ id: row.id, name: row.name, sport: row.sport, ground: row.ground_type, rate: row.hourly_rate.toLocaleString("en-LK"), status: row.status }));
+  return rows.map((row) => ({ id: row.id, name: row.name, sport: row.sport, ground: row.ground_type, rate: row.hourly_rate.toLocaleString("en-LK"), openingTime: row.opening_time, closingTime: row.closing_time, slotMinutes: row.slot_minutes, status: row.status }));
 }
 
 export async function getSchedule(date: string): Promise<ScheduleFacilityView[]> {
