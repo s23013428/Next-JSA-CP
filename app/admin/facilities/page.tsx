@@ -1,53 +1,90 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
-
-const initialFacilities = [
-  { name: "Badminton Court 1", ground: "Independent", rate: "2,500" },
-  { name: "Cricket Net 1", ground: "Shared turf", rate: "3,000" },
-  { name: "Cricket Net 2", ground: "Shared turf", rate: "3,000" },
-  { name: "Cricket Net 3", ground: "Shared turf", rate: "3,000" },
-  { name: "Cricket Net 4", ground: "Shared turf", rate: "3,000" },
-  { name: "Football Play Area", ground: "Shared turf", rate: "4,000" },
-];
+import { type FormEvent, useEffect, useState, useTransition } from "react";
+import { AdminShell } from "../admin-shell";
+import { deleteFacility, loadFacilities, saveFacility } from "../actions";
+import type { FacilityAdminView } from "@/app/lib/types";
+import styles from "../admin.module.css";
 
 export default function FacilitiesPage() {
-  const [facilities, setFacilities] = useState(initialFacilities);
+  const [facilities, setFacilities] = useState<FacilityAdminView[]>([]);
+  const [admin, setAdmin] = useState({ name:"Administrator", email:"demo@gmail.com" });
+  const [editingId, setEditingId] = useState<number>();
   const [name, setName] = useState("");
+  const [sport, setSport] = useState("Badminton");
   const [ground, setGround] = useState("Independent");
   const [rate, setRate] = useState("");
+  const [message, setMessage] = useState("");
+  const [isPending, startTransition] = useTransition();
 
-  function addFacility() {
-    if (!name.trim() || !rate.trim()) return;
-    setFacilities([...facilities, { name: name.trim(), ground, rate: rate.trim() }]);
-    setName("");
-    setRate("");
+  useEffect(() => {
+    startTransition(async () => {
+      const data = await loadFacilities();
+      setFacilities(data.facilities); setAdmin(data.admin);
+    });
+  }, []);
+
+  function addFacility(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    startTransition(async () => {
+      const result = await saveFacility({ id:editingId, name, sport, ground, rate });
+      setMessage(result.message);
+      if (result.ok) { setEditingId(undefined); setName(""); setSport("Badminton"); setGround("Independent"); setRate(""); const data = await loadFacilities(); setFacilities(data.facilities); }
+    });
+  }
+
+  function editFacility(facility: FacilityAdminView) {
+    setEditingId(facility.id); setName(facility.name); setSport(facility.sport); setGround(facility.ground); setRate(facility.rate.replace(/,/g, "")); setMessage("");
+  }
+
+  function removeFacility(id: number) {
+    startTransition(async () => {
+      const result = await deleteFacility(id); setMessage(result.message);
+      if (result.ok) { const data = await loadFacilities(); setFacilities(data.facilities); }
+    });
   }
 
   return (
-    <main className="admin-shell">
-      <header className="admin-header">
-        <div><div className="eyebrow">JSA PLAY · MANAGEMENT</div><h1>Management dashboard</h1></div>
-        <div className="admin-user">Admin <Link href="/">Log out</Link></div>
-      </header>
-      <nav className="admin-tabs" aria-label="Admin navigation">
-        <a href="/admin">Overview</a><a href="#bookings">Bookings</a><a href="#schedule">Schedule</a><a className="active" href="/admin/facilities">Facilities</a><a href="#audit">Audit log</a>
-      </nav>
-      <section className="facility-admin">
-        <div className="section-heading"><div><div className="eyebrow">INVENTORY</div><h2>Facilities</h2></div><span className="muted">{facilities.length} active facilities</span></div>
-        <div className="table-wrap">
-          <table><thead><tr><th>Facility</th><th>Ground</th><th>Rate (LKR)</th><th>Actions</th></tr></thead><tbody>
-            {facilities.map((facility, index) => <tr key={`${facility.name}-${index}`}><td><strong>{facility.name}</strong></td><td>{facility.ground}</td><td>{facility.rate}</td><td className="actions"><button className="confirm-button" type="button">Edit</button><button className="danger-button" type="button" onClick={() => setFacilities(facilities.filter((_, itemIndex) => itemIndex !== index))}>Delete</button></td></tr>)}
-          </tbody></table>
-        </div>
-        <div className="add-facility">
-          <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Facility name" aria-label="Facility name" />
+    <AdminShell
+      admin={admin}
+      active="facilities"
+      eyebrow="Facility management"
+      title="Facilities"
+      description="Manage courts, play areas and hourly booking rates."
+    >
+      <section className={styles.facilityPanel}>
+        <header className={styles.facilityPanelHeader}>
+          <div><span className={styles.panelKicker}>Inventory</span><h2>Active facilities</h2><p>Add new spaces or update the current facility list.</p></div>
+          <span className={styles.facilityCount}>{facilities.length} active</span>
+        </header>
+
+        <form className={styles.facilityForm} onSubmit={addFacility}>
+          <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Facility name" aria-label="Facility name" required />
+          <select value={sport} onChange={(event) => setSport(event.target.value)} aria-label="Sport"><option>Badminton</option><option>Cricket</option><option>Football</option></select>
           <select value={ground} onChange={(event) => setGround(event.target.value)} aria-label="Ground type"><option>Independent</option><option>Shared turf</option></select>
-          <input value={rate} onChange={(event) => setRate(event.target.value)} placeholder="Rate / hour" aria-label="Rate per hour" />
-          <button className="primary-button" type="button" onClick={addFacility}>Add facility</button>
+          <input value={rate} onChange={(event) => setRate(event.target.value)} placeholder="Rate per hour" aria-label="Rate per hour" required />
+          <button className={styles.primaryButton} type="submit" disabled={isPending}>{editingId ? "Save changes" : "Add facility"}</button>
+        </form>
+
+        {message && <div className={styles.successNotice} role="status"><span>✓</span>{message}</div>}
+
+        <div className={styles.tableWrap}>
+          <table className={styles.facilityTable}>
+            <thead><tr><th>Facility</th><th>Sport</th><th>Ground</th><th>Rate (LKR)</th><th><span className={styles.srOnly}>Actions</span></th></tr></thead>
+            <tbody>
+              {facilities.map((facility) => (
+                <tr key={facility.id}>
+                  <td><strong className={styles.facilityName}>{facility.name}<small>Available for booking</small></strong></td>
+                  <td>{facility.sport}</td>
+                  <td>{facility.ground}</td>
+                  <td>{facility.rate}</td>
+                  <td><div className={styles.rowActions}><button className={styles.editButton} type="button" onClick={() => editFacility(facility)}>Edit</button><button className={styles.deleteButton} type="button" disabled={isPending} onClick={() => removeFacility(facility.id)}>Delete</button></div></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </section>
-    </main>
+    </AdminShell>
   );
 }
